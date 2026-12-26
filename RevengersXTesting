@@ -10,7 +10,8 @@ local window = Rayfield:CreateWindow({
     },
 })
 local tab = window:CreateTab({ name = "Main", icon = 93364949241311 })
-
+--Clear old executions
+if shared.RadiusConnection ~= nil then shared.RadiusConnection:Disconnect() end
 --Variables
 local Warp = game:GetService("ReplicatedStorage").Shared.Library.Warp
 local Event = game:GetService("ReplicatedStorage").Shared.Library.Warp.Event
@@ -21,6 +22,8 @@ Replication.wait_for_ready()
 local player = game.Players.LocalPlayer
 local radius = 7
 local busy = false
+local autoParry = false
+local autoDash = false
 --Functions
 local function createEventBuffer(...)
     local id = Replication.get_id["Event"]
@@ -59,14 +62,10 @@ local function isHeavyAttack(enemy)
     end
     return false
 end
-local function clearConnections()
-    if shared.RadiusConnection then
-        shared.RadiusConnection:Disconnect()
-    end
-end
-local function startParryConnection()
+local function createConnection()
     shared.RadiusConnection = game:GetService("RunService").RenderStepped:Connect(function()
         if busy then return end
+        if not autoDash and not autoParry then return end
         busy = true
 
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -76,7 +75,7 @@ local function startParryConnection()
             if part.Name == "HumanoidRootPart" and part ~= root then
                 local character = part.Parent
                 if (character:GetAttribute("Attacking")) then
-                    if (autoDashToggle.value and isHeavyAttack(character)) then 
+                    if (autoDash and isHeavyAttack(character)) then 
                         print("Heavy attack detected, dashing")
                         dashBack()
                     else
@@ -92,33 +91,42 @@ local function startParryConnection()
         busy = false
     end)
 end
+local function updateConnection()
+    local somethingOn = autoDash or autoParry
+    if somethingOn and shared.RadiusConnection == nil then
+        createConnection()
+    elseif not somethingOn and shared.RadiusConnection then
+        shared.RadiusConnection:Disconnect()
+    end
+end
+
+
 
 --UI
-local autoParryToggle = tab:CreateToggle({
+autoParryToggle = tab:CreateToggle({
     name = "Auto Parry",
     flag = "AutoParry",
     value = false,
     callback = function(value)
-        autoParryToggle = value
-        if (autoParryToggle) then
-            clearConnections()
-            startParryConnection()
-        else
-            clearConnections()
-        end
-        local text = autoParryToggle and "turned on." or "turned off."
+        autoParry  = value
+        updateConnection()
+        local text = value and "turned on." or "turned off."
         window:Notify({ title = "AutoParry", content = "AutoParry "..text,duration = 3 })
     end,
 })
 
-local autoDashToggle = tab:CreateToggle({
+autoDashToggle = tab:CreateToggle({
     name = "Auto Dash",
     flag = "AutoDash",
     value = false,
     callback = function(value)
+        autoDash = false
+        updateConnection()
         local text = value and "turned on." or "turned off."
         window:Notify({ title = "AutoDash", content = "AutoDash "..text,duration = 3 })
     end,
 })
+
+
 
 
