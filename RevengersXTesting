@@ -1,0 +1,124 @@
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/gen2"))()
+local window = Rayfield:CreateWindow({
+    name = "Revengers X",
+    subtitle = "by Alguien",
+    sidebarLayout = true,
+    configuration = {
+        autoSave = true,      
+        fileName = "RevengersXConfig",
+        customFolder = "AlguienScripts",
+    },
+})
+local tab = window:CreateTab({ name = "Main", icon = 93364949241311 })
+
+--Variables
+local Warp = game:GetService("ReplicatedStorage").Shared.Library.Warp
+local Event = game:GetService("ReplicatedStorage").Shared.Library.Warp.Event
+local Replication = require(Warp.Replication)
+local Buffer = require(Warp.Util.Buffer)
+local Xor = require(Warp.Util.Xor)
+Replication.wait_for_ready()
+local player = game.Players.LocalPlayer
+local radius = 7
+local busy = false
+--Functions
+local function createEventBuffer(...)
+    local id = Replication.get_id["Event"]
+    assert(id, "Event not registered")
+
+    local writer = Buffer.createWriter()
+
+    Buffer.writeEvents(writer, {
+        {id, {...}}
+    }, {})
+
+    local data, refs = Buffer.buildWithRefs(writer)
+    local encoded = Xor.encodeClient(data)
+
+    return encoded, refs
+end
+
+local function startBlock() 
+    local blockBuffer, refs = createEventBuffer("F", "Execute", "Guard")
+    Event:FireServer(blockBuffer)
+end
+local function dashBack()
+    local dashBuffer,refs = createEventBuffer("Q","Execute")
+    local hrp = game:GetService("Players").LocalPlayer.Character.HumanoidRootPart
+    root.AssemblyLinearVelocity = -root.CFrame.LookVector * 80 + Vector3.new(0, 35, 0)
+    Event:FireServer(dashBuffer)
+end
+local function stopBlock()
+    local endBlockBuffer, refs = createEventBuffer("F", "Terminate")
+    Event:FireServer(endBlockBuffer)
+end
+local function isHeavyAttack(enemy)
+    if (enemy.Parent ~= workspace.Players) then return false end
+    if (character:GetAttribute("Attacking")) then
+        return character:GetAttribute("LastM1") == 0
+    end
+    return false
+end
+local function clearConnections()
+    if shared.RadiusConnection then
+        shared.RadiusConnection:Disconnect()
+    end
+end
+local function startParryConnection()
+    shared.RadiusConnection = game:GetService("RunService").RenderStepped:Connect(function()
+        if busy then return end
+        busy = true
+
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+
+        for _, part in workspace:GetPartBoundsInRadius(root.Position, radius) do
+            if part.Name == "HumanoidRootPart" and part ~= root then
+                local character = part.Parent
+                if (character:GetAttribute("Attacking")) then
+                    if (autoDashToggle.value and isHeavyAttack(character)) then 
+                        print("Heavy attack detected, dashing")
+                        dashBack()
+                    else
+                        print("Attack detected, blocking")
+                        startBlock()
+                        task.wait(0.3)
+                        stopBlock()
+                    end
+                    
+                end
+            end
+        end
+        busy = false
+    end)
+end
+
+--UI
+local autoParryToggle = tab:CreateToggle({
+    name = "Auto Parry",
+    flag = "AutoParry",
+    value = false,
+    callback = function(value)
+        autoParryToggle = value
+        if (autoParryToggle) then
+            clearConnections()
+            startParryConnection()
+        else
+            clearConnections()
+        end
+        local text = autoParryToggle and "turned on." or "turned off."
+        window:Notify({ title = "AutoParry", content = "AutoParry "..text,duration = 3 })
+    end,
+})
+
+local autoDashToggle = tab:CreateToggle({
+    name = "Auto Dash",
+    flag = "AutoDash",
+    value = false,
+    callback = function(value)
+        local text = value and "turned on." or "turned off."
+        window:Notify({ title = "AutoDash", content = "AutoDash "..text,duration = 3 })
+    end,
+})
+
+
